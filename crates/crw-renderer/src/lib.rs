@@ -55,6 +55,8 @@ pub mod camoufox;
 pub mod cdp;
 #[cfg(feature = "cdp")]
 pub mod cdp_conn;
+#[cfg(feature = "cdp")]
+pub mod on_demand;
 pub mod clearance;
 #[cfg(feature = "cloak")]
 pub mod cloak;
@@ -255,6 +257,52 @@ fn maybe_with_pool(
     }
 }
 
+/// Build the `on_demand_browser` CDP tier. Shares the chrome tier's render
+/// knobs; the launcher wrapper is attached only when `launcher.enabled`.
+#[cfg(feature = "cdp")]
+fn build_on_demand_browser_renderer(
+    config: &RendererConfig,
+    endpoint: &crw_core::config::OnDemandBrowserEndpoint,
+    effective_ua: &str,
+) -> CrwResult<cdp::CdpRenderer> {
+    let blocklist =
+        blocklist::Blocklist::defaults().with_stylesheets(config.chrome_intercept_stylesheets);
+    let mut renderer = cdp::CdpRenderer::new(
+        "on_demand_browser",
+        &endpoint.ws_url,
+        config.on_demand_browser_timeout(),
+        config.pool_size,
+    )
+    .with_user_agent(effective_ua)
+    .with_nav_budget(config.chrome_nav_budget_ms)
+    .with_challenge_retries(
+        config
+            .chrome_challenge_max_retries
+            .unwrap_or(cdp::CHALLENGE_MAX_RETRIES),
+    )
+    .with_spa_selector_max(
+        config
+            .chrome_spa_selector_max_ms
+            .unwrap_or(cdp::SPA_SELECTOR_MAX_MS),
+    )
+    .with_fast_ready(config.chrome_fast_ready)
+    .with_interception(
+        config.chrome_intercept_resources,
+        blocklist,
+        config.chrome_host_intercept_disable.clone(),
+    );
+    if endpoint.launcher.enabled {
+        renderer = renderer.with_on_demand_launcher(&endpoint.launcher, &endpoint.ws_url)?;
+    }
+    tracing::info!(
+        ws_url = %endpoint.ws_url,
+        launcher_enabled = endpoint.launcher.enabled,
+        headless = endpoint.launcher.headless,
+        "on_demand_browser tier enabled"
+    );
+    Ok(renderer)
+}
+
 /// Whether the named renderer tier can capture a screenshot.
 ///
 /// Screenshot capture is CDP `Page.captureScreenshot` on vanilla Chrome
@@ -272,7 +320,10 @@ fn maybe_with_pool(
 /// [`FallbackRenderer::supports_screenshot`] (which `/v1/capabilities` reports),
 /// so the advertised capability and the runtime behaviour cannot drift apart.
 pub fn renderer_can_screenshot(name: &str) -> bool {
-    matches!(name, "chrome" | "chrome_proxy" | "playwright")
+    matches!(
+        name,
+        "chrome" | "chrome_proxy" | "playwright" | "on_demand_browser"
+    )
 }
 
 /// Whether a screenshot was requested for the current task (reads the
@@ -345,6 +396,7 @@ fn renderer_kind_for(name: &str) -> Option<RendererKind> {
         "camoufox" => Some(RendererKind::Camoufox),
         "cloak" => Some(RendererKind::Cloak),
         "impersonated-http" => Some(RendererKind::ImpersonatedHttp),
+        "on_demand_browser" => Some(RendererKind::OnDemandBrowser),
         _ => None,
     }
 }
@@ -391,6 +443,10 @@ fn tier_timeouts_from(
     m.insert(
         RendererKind::ChromeProxy,
         std::time::Duration::from_millis(config.chrome_proxy_timeout()),
+    );
+    m.insert(
+        RendererKind::OnDemandBrowser,
+        std::time::Duration::from_millis(config.on_demand_browser_timeout()),
     );
     // Unconditional: `camoufox_timeout()` exists regardless of feature. The map
     // entry is consulted only when a camoufox renderer is actually in the pool,
@@ -1734,6 +1790,14 @@ impl FallbackRenderer {
                             .into(),
                     ));
                 }
+                // On-demand external browser tier joins Auto only when
+                // configured, after chrome and before the proxied tier.
+                if matches!(config.mode, RendererMode::Auto)
+                    && let Some(ob) = &config.on_demand_browser
+                {
+                    let renderer = build_on_demand_browser_renderer(config, ob, &effective_ua)?;
+                    js_renderers.push(Arc::new(renderer));
+                }
                 // Residential-proxy Chrome tier: opt-in 4th renderer. Pushed
                 // after `chrome` so the existing in-request fallback loop
                 // (`for renderer in renderers` in fetch_with_js) tries Chrome
@@ -1802,6 +1866,19 @@ impl FallbackRenderer {
                     renderer = maybe_with_pool(renderer, config, "chrome_proxy");
                     chrome_pools.extend(renderer.pool());
                     js_renderers.push(Arc::new(renderer));
+                }
+            }
+            // Pinned `mode = "on_demand_browser"`: only this tier is built.
+            if matches!(config.mode, RendererMode::OnDemandBrowser) {
+                if let Some(ob) = &config.on_demand_browser {
+                    let renderer = build_on_demand_browser_renderer(config, ob, &effective_ua)?;
+                    js_renderers.push(Arc::new(renderer));
+                } else {
+                    return Err(CrwError::ConfigError(
+                        "renderer.mode = \"on_demand_browser\" but \
+                         [renderer.on_demand_browser] ws_url is not configured"
+                            .into(),
+                    ));
                 }
             }
         }

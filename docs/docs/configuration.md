@@ -20,7 +20,7 @@ request_timeout_secs = 120
 rate_limit_rps = 10              # Max requests/second (global). 0 = unlimited.
 
 [renderer]
-mode = "auto"               # auto | lightpanda | playwright | chrome | camoufox | none
+mode = "auto"               # auto | lightpanda | playwright | chrome | on_demand_browser | camoufox | none
 page_timeout_ms = 30000
 pool_size = 4
 # render_js_default = true  # alias: force_js = true
@@ -34,6 +34,23 @@ ws_url = "ws://127.0.0.1:9222/"
 
 # [renderer.chrome]
 # ws_url = "ws://chrome:9222"
+
+# On-demand external browser tier (opt-in). Same CDP renderer as chrome, but
+# crw launches the browser only when a render needs it and closes it after the
+# last render goes idle. Joins the Auto ladder when configured (after chrome,
+# before chrome_proxy); pin it alone with mode = "on_demand_browser".
+# [renderer.on_demand_browser]
+# ws_url = "ws://127.0.0.1:9222"
+# [renderer.on_demand_browser.launcher]
+# enabled = true
+# browser_path = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+# profile_dir = 'D:\Disk_E\Edge'
+# headless = false
+# extra_args = ["--disable-popup-blocking"]
+# startup_timeout_ms = 15000
+# auto_close = true
+# idle_close_ms = 30000
+# close_external = false            # false = only close browsers crw launched
 
 # Residential proxy tier (opt-in 4th renderer). When base credentials are set
 # AND a chrome_proxy ws_url is configured, the engine adds a chrome_proxy tier

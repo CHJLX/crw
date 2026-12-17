@@ -601,6 +601,9 @@ pub struct CdpRenderer {
     /// `/devtools/browser/<uuid>` path, and a stale cached value would dial
     /// a dead URL forever until process restart. See `invalidate_resolved_ws_url`.
     resolved_ws_url: Arc<StdMutex<Option<String>>>,
+    /// Lazy launch/idle-close lifecycle for the `on_demand_browser` tier.
+    /// `None` for every other CDP tier.
+    on_demand: Option<Arc<crate::on_demand::OnDemandLauncher>>,
     page_timeout: Duration,
     /// Hard ceiling on the post-navigate wait+snapshot+stability+challenge
     /// phase. Wraps the work in a budget race; on hit the renderer snapshots
@@ -672,6 +675,7 @@ impl CdpRenderer {
             name: name.to_string(),
             configured_ws_url: ws_url.to_string(),
             resolved_ws_url: Arc::new(StdMutex::new(None)),
+            on_demand: None,
             page_timeout,
             nav_budget: page_timeout,
             intercept_enabled: false,
@@ -867,6 +871,23 @@ impl CdpRenderer {
 
     pub fn pool(&self) -> Option<Arc<crate::browser_pool::BrowserContextPool<CdpConnection>>> {
         self.pool.clone()
+    }
+
+    /// Attach the lazy launch / idle close lifecycle for the
+    /// `on_demand_browser` tier. Shares the renderer's resolved-URL cache so an
+    /// idle close also invalidates the cached browser WS URL.
+    pub fn with_on_demand_launcher(
+        mut self,
+        cfg: &crw_core::config::OnDemandBrowserLauncher,
+        ws_url: &str,
+    ) -> CrwResult<Self> {
+        let launcher = crate::on_demand::OnDemandLauncher::from_config(
+            cfg,
+            ws_url,
+            self.resolved_ws_url.clone(),
+        )?;
+        self.on_demand = Some(launcher);
+        Ok(self)
     }
 
     /// Override the post-navigate budget. Default equals `page_timeout_ms`.
@@ -2594,6 +2615,13 @@ impl PageFetcher for CdpRenderer {
         wait_for_ms: Option<u64>,
         deadline: crw_core::Deadline,
     ) -> CrwResult<FetchResult> {
+        // On-demand tier: start the browser before the first connection attempt
+        // and keep it marked in-flight until this fetch returns (including
+        // retries), so the idle-close timer only starts once all renders end.
+        let _on_demand_guard = match &self.on_demand {
+            Some(launcher) => Some(launcher.acquire(deadline).await?),
+            None => None,
+        };
         // Overall hard timeout: page_timeout + wait_for + challenge retry budget
         // + content-stability budget (auto-mode only) + overhead. Challenge retries
         // can add up to CHALLENGE_MAX_RETRIES * CHALLENGE_POLL_INTERVAL_MS.

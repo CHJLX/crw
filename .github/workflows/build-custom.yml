@@ -1,0 +1,36 @@
+name: Build custom binaries
+
+# Manual build for forks/deployments that run crw from a prebuilt Linux binary
+# (e.g. inside WSL) without a local Rust toolchain. Produces both the `crw`
+# CLI/server binary and the standalone `crw-server` binary, both with the CDP
+# renderer feature enabled.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry & build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build crw and crw-server (CDP enabled)
+        run: cargo build --release -p crw-cli -p crw-server --features crw-server/cdp
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: crw-linux-x86_64
+          path: |
+            target/release/crw
+            target/release/crw-server
+          if-no-files-found: error

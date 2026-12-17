@@ -776,6 +776,12 @@ pub enum RendererMode {
     /// [`CloakEndpoint`]. Requires the `cloak` build feature; a build without it
     /// rejects this mode at renderer construction time.
     Cloak,
+    /// Opt-in on-demand browser tier: a CDP endpoint whose browser is launched
+    /// lazily by crw when the first render needs it, and closed after the last
+    /// render goes idle. See [`OnDemandBrowserEndpoint`]. Pinning
+    /// `mode = "on_demand_browser"` uses only this tier.
+    #[serde(rename = "on_demand_browser")]
+    OnDemandBrowser,
 }
 
 /// How the residential proxy tiers (`chrome_proxy`, cloak) write the request
@@ -986,6 +992,18 @@ pub struct RendererConfig {
     /// the VPS egress IP is flagged.
     #[serde(default)]
     pub chrome_proxy: Option<CdpEndpoint>,
+    /// On-demand external browser tier (parity with `chrome`, but with a
+    /// launcher that starts the browser only when a render needs it and closes
+    /// it when the last in-flight render finishes). Opt-in: omitted by default
+    /// so the existing ladder is unchanged. Joins the Auto ladder when
+    /// configured (after `chrome`, before `chrome_proxy`) and can be pinned on
+    /// its own with `mode = "on_demand_browser"`.
+    #[serde(default)]
+    pub on_demand_browser: Option<OnDemandBrowserEndpoint>,
+    /// Per-tier nav timeout override for `on_demand_browser`. Falls back to
+    /// `chrome_timeout_ms` / `page_timeout_ms` like the other CDP tiers.
+    #[serde(default)]
+    pub on_demand_browser_timeout_ms: Option<u64>,
     /// Per-tier nav timeout override for `chrome_proxy`. When unset, defaults
     /// to `chrome_timeout() + 15_000` — the proxy hop adds latency, so the
     /// fallback tier needs more headroom than direct Chrome.
@@ -1299,6 +1317,8 @@ impl Default for RendererConfig {
             playwright: None,
             chrome: None,
             chrome_proxy: None,
+            on_demand_browser: None,
+            on_demand_browser_timeout_ms: None,
             chrome_proxy_timeout_ms: None,
             camoufox: None,
             camoufox_timeout_ms: None,
@@ -1346,6 +1366,10 @@ impl RendererConfig {
     }
     pub fn chrome_timeout(&self) -> u64 {
         self.chrome_timeout_ms.unwrap_or(self.page_timeout_ms)
+    }
+    pub fn on_demand_browser_timeout(&self) -> u64 {
+        self.on_demand_browser_timeout_ms
+            .unwrap_or_else(|| self.chrome_timeout())
     }
     pub fn chrome_proxy_timeout(&self) -> u64 {
         self.chrome_proxy_timeout_ms
@@ -1530,6 +1554,9 @@ impl RendererConfig {
         if want(RendererMode::Chrome) && self.chrome.is_some() {
             n += 1;
         }
+        if want(RendererMode::OnDemandBrowser) && self.on_demand_browser.is_some() {
+            n += 1;
+        }
         n
     }
 
@@ -1607,6 +1634,10 @@ impl RendererConfig {
             sum = sum.saturating_add(self.chrome_timeout());
             cdp_tier_count += 1;
         }
+        if want(RendererMode::OnDemandBrowser) && self.on_demand_browser.is_some() {
+            sum = sum.saturating_add(self.on_demand_browser_timeout());
+            cdp_tier_count += 1;
+        }
         sum.saturating_add(cdp_tier_count.saturating_mul(CDP_TIER_OVERHEAD_MS))
     }
 }
@@ -1617,6 +1648,93 @@ fn default_pool_size() -> usize {
 #[derive(Debug, Clone, Deserialize)]
 pub struct CdpEndpoint {
     pub ws_url: String,
+}
+
+/// On-demand external browser tier: a CDP endpoint whose browser process crw
+/// starts lazily on the first render and closes after the last render goes
+/// idle. Parity with [`CdpEndpoint`] plus the launcher policy. Structurally the
+/// same browser a `chrome` tier would point at, so it reuses the CDP renderer;
+/// only its process lifecycle is managed here.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct OnDemandBrowserEndpoint {
+    /// CDP base endpoint, e.g. `ws://127.0.0.1:9222`. The port is also the
+    /// `--remote-debugging-port` passed to the launched browser, so the two
+    /// cannot drift.
+    pub ws_url: String,
+    #[serde(default)]
+    pub launcher: OnDemandBrowserLauncher,
+}
+
+/// How crw launches and closes the on-demand browser. Every field is optional
+/// (with sensible defaults) so a minimal config only sets the browser path and
+/// profile directory. `enabled = false` (the default) turns the tier into a
+/// plain external CDP endpoint with no start/stop management.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OnDemandBrowserLauncher {
+    /// Master switch for lazy start / idle close. When false the tier connects
+    /// to an already-running browser and never launches or closes it.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Windows path to the browser executable (e.g. `...\msedge.exe`). Required
+    /// when `enabled = true`; on WSL this is passed to `cmd.exe start`.
+    #[serde(default)]
+    pub browser_path: String,
+    /// Browser user-data directory (Windows path). Passed as
+    /// `--user-data-dir=...`. Recommended (and required by Chromium/Edge 136+
+    /// for remote debugging on a non-default profile).
+    #[serde(default)]
+    pub profile_dir: Option<String>,
+    /// Add `--headless=new` instead of opening a visible window.
+    #[serde(default)]
+    pub headless: bool,
+    /// Extra CLI arguments passed verbatim to the browser.
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    /// How long to wait for `/json/version` to answer after launching (ms).
+    #[serde(default = "default_on_demand_startup_timeout_ms")]
+    pub startup_timeout_ms: u64,
+    /// Close the browser automatically once the last in-flight render ends.
+    #[serde(default = "default_on_demand_auto_close")]
+    pub auto_close: bool,
+    /// Idle grace period before auto-close (ms). 0 closes immediately after the
+    /// last render; new work during the grace period cancels the close.
+    #[serde(default = "default_on_demand_idle_close_ms")]
+    pub idle_close_ms: u64,
+    /// Also close a browser that was already running before crw attached
+    /// (default false: only close browsers crw itself launched).
+    #[serde(default)]
+    pub close_external: bool,
+    /// Path to `cmd.exe` (WSL interop: `/mnt/c/Windows/System32/cmd.exe`). Auto-
+    /// detected when unset.
+    #[serde(default)]
+    pub cmd_path: Option<String>,
+}
+
+impl Default for OnDemandBrowserLauncher {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            browser_path: String::new(),
+            profile_dir: None,
+            headless: false,
+            extra_args: Vec::new(),
+            startup_timeout_ms: default_on_demand_startup_timeout_ms(),
+            auto_close: default_on_demand_auto_close(),
+            idle_close_ms: default_on_demand_idle_close_ms(),
+            close_external: false,
+            cmd_path: None,
+        }
+    }
+}
+
+fn default_on_demand_startup_timeout_ms() -> u64 {
+    15_000
+}
+fn default_on_demand_auto_close() -> bool {
+    true
+}
+fn default_on_demand_idle_close_ms() -> u64 {
+    30_000
 }
 
 /// Opt-in Camoufox stealth renderer endpoint (REST, not CDP). When present it

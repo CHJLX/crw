@@ -520,7 +520,7 @@ const REGISTRY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 #[derive(Clone)]
 pub struct BreakerRegistry {
     config: BreakerConfig,
-    global: Arc<[(RendererKind, Arc<CircuitBreaker>); 6]>,
+    global: Arc<[(RendererKind, Arc<CircuitBreaker>); 7]>,
     host: Cache<(String, RendererKind), Arc<CircuitBreaker>>,
 }
 
@@ -547,6 +547,12 @@ impl BreakerRegistry {
             // Unconditional (like every other kind). Harmless dead capacity in
             // lean builds; a cloak failure trips only the Cloak breaker.
             (RendererKind::Cloak, Arc::new(CircuitBreaker::new(config))),
+            // On-demand external browser tier. Unconditional like the rest;
+            // only constructed for a render when the operator opted in.
+            (
+                RendererKind::OnDemandBrowser,
+                Arc::new(CircuitBreaker::new(config)),
+            ),
         ]);
         let host = Cache::builder()
             .max_capacity(REGISTRY_CAPACITY)
@@ -582,7 +588,7 @@ impl BreakerRegistry {
         // has no breaker, which is a design violation worth failing loudly on.
         unreachable!(
             "no global breaker for {renderer:?}: this registry covers the ladder tiers \
-             (Http | Lightpanda | Chrome | ChromeProxy | Camoufox | Cloak) only"
+             (Http | Lightpanda | Chrome | ChromeProxy | Camoufox | Cloak | OnDemandBrowser) only"
         )
     }
 
