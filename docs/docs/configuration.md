@@ -43,6 +43,10 @@ ws_url = "ws://127.0.0.1:9222/"
 # ws_url = "ws://127.0.0.1:9222"
 # [renderer.on_demand_browser.launcher]
 # enabled = true
+# Linux browser inside WSL (spawned directly):
+# browser_path = "/usr/bin/chromium"
+# profile_dir = "/home/me/.cache/crw-chromium"
+# ...or a Windows browser via WSL interop (cmd.exe start):
 # browser_path = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 # profile_dir = 'D:\Disk_E\Edge'
 # headless = false

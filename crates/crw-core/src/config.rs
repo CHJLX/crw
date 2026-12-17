@@ -1675,8 +1675,10 @@ pub struct OnDemandBrowserLauncher {
     /// to an already-running browser and never launches or closes it.
     #[serde(default)]
     pub enabled: bool,
-    /// Windows path to the browser executable (e.g. `...\msedge.exe`). Required
-    /// when `enabled = true`; on WSL this is passed to `cmd.exe start`.
+    /// Path to the browser executable. Required when `enabled = true`. A
+    /// Windows path (`C:\...\msedge.exe`) is launched through WSL interop
+    /// (`cmd.exe start`); a Linux path (`/usr/bin/chromium`) is spawned
+    /// directly inside WSL.
     #[serde(default)]
     pub browser_path: String,
     /// Browser user-data directory (Windows path). Passed as
@@ -1704,8 +1706,9 @@ pub struct OnDemandBrowserLauncher {
     /// (default false: only close browsers crw itself launched).
     #[serde(default)]
     pub close_external: bool,
-    /// Path to `cmd.exe` (WSL interop: `/mnt/c/Windows/System32/cmd.exe`). Auto-
-    /// detected when unset.
+    /// Path to `cmd.exe` for Windows-path launches (WSL interop:
+    /// `/mnt/c/Windows/System32/cmd.exe`). Auto-detected when unset; ignored
+    /// for a Linux `browser_path`.
     #[serde(default)]
     pub cmd_path: Option<String>,
 }
