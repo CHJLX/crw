@@ -174,7 +174,10 @@ impl OnDemandLauncher {
 
     /// Ensure the browser is reachable and register one in-flight render. The
     /// returned guard must be held for the duration of the render.
-    pub async fn acquire(self: &Arc<Self>, deadline: crw_core::Deadline) -> CrwResult<OnDemandGuard> {
+    pub async fn acquire(
+        self: &Arc<Self>,
+        deadline: crw_core::Deadline,
+    ) -> CrwResult<OnDemandGuard> {
         let _lock = self.transition.lock().await;
         if !self.probe_ready().await {
             tracing::info!(
@@ -187,7 +190,9 @@ impl OnDemandLauncher {
             let limit = self.cfg.startup_timeout.min(deadline.remaining());
             if limit.is_zero() {
                 self.schedule_idle_close();
-                return Err(CrwError::Timeout(self.cfg.startup_timeout.as_millis() as u64));
+                return Err(CrwError::Timeout(
+                    self.cfg.startup_timeout.as_millis() as u64
+                ));
             }
             if let Err(e) = self.wait_ready(limit).await {
                 self.schedule_idle_close();
@@ -292,10 +297,7 @@ impl OnDemandLauncher {
                     // window title, so cmd treats the next argument as the
                     // program. Args are separate argv entries so interop quotes
                     // paths with spaces for Windows correctly.
-                    cmd.arg("/c")
-                        .arg("start")
-                        .arg("")
-                        .arg(&browser_path);
+                    cmd.arg("/c").arg("start").arg("").arg(&browser_path);
                     cmd.args(&args)
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())
@@ -405,7 +407,11 @@ impl OnDemandLauncher {
                 // The socket usually drops before the close reply arrives.
                 // Give the process a moment and only fail if CDP still answers.
                 tokio::time::sleep(Duration::from_millis(250)).await;
-                if self.probe_ready().await { Err(e) } else { Ok(()) }
+                if self.probe_ready().await {
+                    Err(e)
+                } else {
+                    Ok(())
+                }
             }
         }
     }

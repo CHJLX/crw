@@ -55,8 +55,6 @@ pub mod camoufox;
 pub mod cdp;
 #[cfg(feature = "cdp")]
 pub mod cdp_conn;
-#[cfg(feature = "cdp")]
-pub mod on_demand;
 pub mod clearance;
 #[cfg(feature = "cloak")]
 pub mod cloak;
@@ -70,6 +68,8 @@ pub mod http_only;
 pub mod impersonated;
 pub mod lightpanda_release;
 pub mod locale;
+#[cfg(feature = "cdp")]
+pub mod on_demand;
 pub mod preference;
 #[cfg(feature = "test-utils")]
 pub mod test_utils;
