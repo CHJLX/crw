@@ -335,14 +335,20 @@ impl OnDemandLauncher {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let child = cmd.spawn().map_err(|e| {
+        let mut child = cmd.spawn().map_err(|e| {
             CrwError::RendererError(format!(
                 "failed to spawn {} for on_demand_browser: {e}",
                 self.cfg.browser_path
             ))
         })?;
+        let pid = child.id();
+        // Reap the child when it exits (Browser.close), otherwise a long-lived
+        // server accumulates zombie entries for every closed browser.
+        tokio::task::spawn_blocking(move || {
+            let _ = child.wait();
+        });
         tracing::info!(
-            pid = child.id(),
+            pid,
             browser = %self.cfg.browser_path,
             "on_demand_browser process spawned"
         );
