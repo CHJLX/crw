@@ -63,7 +63,7 @@ impl std::fmt::Debug for OnDemandLauncher {
             .field("headless", &self.cfg.headless)
             .field("port", &self.cfg.port)
             .field("auto_close", &self.cfg.auto_close)
-            .field("idle_close_ms", &self.cfg.idle_close.as_millis() as u64)
+            .field("idle_close_ms", &(self.cfg.idle_close.as_millis() as u64))
             .field("close_external", &self.cfg.close_external)
             .finish()
     }
