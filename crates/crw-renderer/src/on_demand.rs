@@ -277,41 +277,41 @@ impl OnDemandLauncher {
         )?;
         let cmd_path = self.cfg.cmd_path.clone();
         let browser_path = self.cfg.browser_path.clone();
-        let status = tokio::time::timeout(
-            Duration::from_secs(5),
-            tokio::task::spawn_blocking(move || {
-                let mut cmd = std::process::Command::new(&cmd_path);
-                if Path::new("/mnt/c/Windows").is_dir() {
-                    cmd.current_dir("/mnt/c/Windows");
-                }
-                // `start "" <browser> ...`: the empty quoted argument is the
-                // window title, so cmd treats the next argument as the
-                // program. Args are separate argv entries so interop quotes
-                // paths with spaces for Windows correctly.
-                cmd.arg("/c").arg("start").arg("").arg(&browser_path);
-                cmd.args(&args)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-            }),
-        )
-        .await
-        .map_err(|_| CrwError::RendererError("on_demand_browser launch command timed out".into()))?
-        .map_err(|e| {
-            CrwError::RendererError(format!("on_demand_browser launch join error: {e}"))
-        })?
-        .map_err(|e| {
+        // `start "" /b <browser> ...`: the empty quoted argument is the window
+        // title, so cmd treats the next argument as the program. Args are
+        // separate argv entries so interop quotes paths with spaces for
+        // Windows correctly. Spawn without waiting for cmd.exe to exit: under
+        // WSL interop the launcher stays alive as long as the browser does.
+        let mut cmd = std::process::Command::new(&cmd_path);
+        if Path::new("/mnt/c/Windows").is_dir() {
+            cmd.current_dir("/mnt/c/Windows");
+        }
+        cmd.arg("/c")
+            .arg("start")
+            .arg("")
+            .arg("/b")
+            .arg(&browser_path)
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let mut child = cmd.spawn().map_err(|e| {
             CrwError::RendererError(format!(
                 "failed to run {} to launch on_demand_browser: {e}",
                 self.cfg.cmd_path
             ))
         })?;
-        if !status.success() {
-            return Err(CrwError::RendererError(format!(
-                "on_demand_browser launch command exited with {status}"
-            )));
-        }
+        let pid = child.id();
+        // Reap the launcher process when the browser exits so a long-lived
+        // server does not accumulate zombies.
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        tracing::info!(
+            pid,
+            browser = %self.cfg.browser_path,
+            "on_demand_browser launch requested"
+        );
         Ok(())
     }
 
