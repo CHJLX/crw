@@ -1144,7 +1144,7 @@
                   "properties": {
                     "tier": {
                       "type": "string",
-                      "description": "`http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak` or `camoufox`."
+                      "description": "`http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak`, `camoufox` or `on_demand_cdp`."
                     },
                     "result": {
                       "type": "string",

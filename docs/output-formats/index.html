@@ -779,7 +779,7 @@ appends <code>/responses</code>; a complete endpoint URL is also accepted unchan
 <tr>
 <td><code>renderedWith</code></td>
 <td><code>string / null</code></td>
-<td>One of <code>&quot;http&quot;</code>, <code>&quot;impersonated-http&quot;</code>, <code>&quot;lightpanda&quot;</code>, <code>&quot;chrome&quot;</code>, <code>&quot;chrome_proxy&quot;</code>, <code>&quot;playwright&quot;</code>, <code>&quot;pdf&quot;</code>, <code>&quot;http_only_fallback&quot;</code></td>
+<td>One of <code>&quot;http&quot;</code>, <code>&quot;impersonated-http&quot;</code>, <code>&quot;lightpanda&quot;</code>, <code>&quot;chrome&quot;</code>, <code>&quot;chrome_proxy&quot;</code>, <code>&quot;on_demand_cdp&quot;</code>, <code>&quot;playwright&quot;</code>, <code>&quot;pdf&quot;</code>, <code>&quot;http_only_fallback&quot;</code></td>
 </tr>
 <tr>
 <td><code>elapsedMs</code></td>
@@ -800,7 +800,7 @@ appends <code>/responses</code>; a complete endpoint URL is also accepted unchan
 <tbody><tr>
 <td><code>tier</code></td>
 <td><code>string</code></td>
-<td><code>http</code>, <code>impersonated-http</code>, <code>lightpanda</code>, <code>chrome</code>, <code>chrome_proxy</code>, <code>cloak</code>, ...</td>
+<td><code>http</code>, <code>impersonated-http</code>, <code>lightpanda</code>, <code>chrome</code>, <code>chrome_proxy</code>, <code>cloak</code>, <code>on_demand_cdp</code>, ...</td>
 </tr>
 <tr>
 <td><code>result</code></td>
@@ -920,7 +920,7 @@ appends <code>/responses</code>; a complete endpoint URL is also accepted unchan
 <p>If you are debugging extraction quality, request both <code>markdown</code> and <code>json</code> for a while. That makes it easy to compare the page text against the structured output.</p>
 <h2 id="requirements-and-limits">Requirements and Limits</h2>
 <ul>
-<li><code>screenshot</code> — needs a browser tier that can capture: Chrome (<code>chrome</code>, <code>chrome_proxy</code>) or Playwright. LightPanda and Camoufox cannot capture, so an instance configured with only those refuses a screenshot request instead of returning an empty one. Sending <code>renderJs: false</code> together with <code>screenshot</code> is a 400 (a screenshot requires JS rendering). Check <code>screenshot.supported</code> on <code>GET /v1/capabilities</code> before requesting it.</li>
+<li><code>screenshot</code> — needs a browser tier that can capture: Chrome (<code>chrome</code>, <code>chrome_proxy</code>, <code>on_demand_cdp</code>) or Playwright. LightPanda and Camoufox cannot capture, so an instance configured with only those refuses a screenshot request instead of returning an empty one. Sending <code>renderJs: false</code> together with <code>screenshot</code> is a 400 (a screenshot requires JS rendering). Check <code>screenshot.supported</code> on <code>GET /v1/capabilities</code> before requesting it.</li>
 <li><code>json</code> and <code>summary</code> — need an LLM: either a server-side key or a per-request <code>llmApiKey</code>. <code>GET /v1/capabilities</code> lists them under <code>formats.llmRequired</code>.</li>
 <li><code>network</code>: needs a Chrome tier, like <code>screenshot</code>, and <code>networkUrls</code>. Listed in <code>formats.supported</code> on <code>GET /v1/capabilities</code> when available. <code>/v1/scrape</code> only.</li>
 <li><code>actions</code>: browser steps (<code>wait</code>, <code>click</code>, <code>write</code>, <code>press</code>, <code>scroll</code>) need a Chrome tier, like <code>screenshot</code>. See <a href="/docs/scraping#browser-actions">Browser actions</a>.</li>

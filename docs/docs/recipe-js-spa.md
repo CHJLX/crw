@@ -273,7 +273,7 @@ else:
 | Field | Wire name | Type | Effect |
 |---|---|---|---|
 | `render_js` | `renderJs` | `bool \| null` | `null` = auto-detect, `true` = force browser, `false` = HTTP only |
-| `renderer` | `renderer` | `string` | Pin to `"auto"`, `"lightpanda"`, `"chrome"`, `"chrome_proxy"`, or `"playwright"` |
+| `renderer` | `renderer` | `string` | Pin to `"auto"`, `"lightpanda"`, `"chrome"`, `"chrome_proxy"`, `"on_demand_cdp"`, or `"playwright"` |
 | `wait_for` | `waitFor` | `integer` (ms) | Wait after load before extracting HTML |
 | `metadata.renderedWith` | — | response field | Which renderer actually ran (`"http"`, `"lightpanda"`, `"chrome"`, `"chrome_proxy"`) |
 

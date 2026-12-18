@@ -642,7 +642,7 @@
                             "screenshot",
                             "network"
                           ],
-                          "description": "Output formats this build/config can actually produce. `screenshot` and `network` are listed only when a screenshot-capable renderer (chrome / chrome_proxy / playwright) is compiled in and configured."
+                          "description": "Output formats this build/config can actually produce. `screenshot` and `network` are listed only when a screenshot-capable renderer (chrome / chrome_proxy / playwright / on_demand_cdp) is compiled in and configured."
                         },
                         "changeTrackingModes": {
                           "type": "array",
@@ -708,7 +708,7 @@
                       "properties": {
                         "supported": {
                           "type": "boolean",
-                          "description": "A screenshot-capable renderer (chrome / chrome_proxy / playwright) is compiled in AND configured. LightPanda and Camoufox cannot capture, so an instance with only those reports false and the scrape path fails closed on a screenshot request."
+                          "description": "A screenshot-capable renderer (chrome / chrome_proxy / playwright / on_demand_cdp) is compiled in AND configured. LightPanda and Camoufox cannot capture, so an instance with only those reports false and the scrape path fails closed on a screenshot request."
                         },
                         "fullPage": {
                           "type": "boolean",
@@ -742,7 +742,9 @@
                             "lightpanda",
                             "chrome",
                             "playwright",
-                            "camoufox"
+                            "camoufox",
+                            "cloak",
+                            "on_demand_cdp"
                           ],
                           "description": "Effective [renderer].mode. Note chrome_proxy is a renderer TIER (it can appear in renderers.available) but not a mode.",
                           "example": "auto"
@@ -1683,7 +1685,8 @@
               "chrome_proxy",
               "playwright",
               "camoufox",
-              "impersonated-http"
+              "impersonated-http",
+              "on_demand_cdp"
             ],
             "description": "Pin this request to a specific renderer. A non-auto browser tier implies renderJs:true unless renderJs:false is set. impersonated-http is a JS-less tier that presents a real Chrome TLS fingerprint; it never implies renderJs, and combining it with renderJs:true is rejected."
           },
@@ -1816,7 +1819,7 @@
                   "properties": {
                     "tier": {
                       "type": "string",
-                      "description": "`http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak` or `camoufox`."
+                      "description": "`http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak`, `camoufox` or `on_demand_cdp`."
                     },
                     "result": {
                       "type": "string",
@@ -2113,7 +2116,8 @@
               "chrome_proxy",
               "playwright",
               "camoufox",
-              "impersonated-http"
+              "impersonated-http",
+              "on_demand_cdp"
             ]
           },
           "country": {

@@ -659,7 +659,7 @@ async fn mcp_crw_scrape_advertises_renderer_in_tools_list() {
     let renderer = &scrape["inputSchema"]["properties"]["renderer"];
     assert_eq!(renderer["type"], "string");
     let enum_vals = renderer["enum"].as_array().expect("renderer.enum");
-    assert_eq!(enum_vals.len(), 6);
+    assert_eq!(enum_vals.len(), 7);
     for v in [
         "auto",
         "lightpanda",
@@ -667,6 +667,7 @@ async fn mcp_crw_scrape_advertises_renderer_in_tools_list() {
         "playwright",
         "camoufox",
         "impersonated-http",
+        "on_demand_cdp",
     ] {
         assert!(
             enum_vals.iter().any(|e| e == v),

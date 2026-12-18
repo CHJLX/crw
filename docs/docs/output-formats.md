@@ -260,7 +260,7 @@ The exact shape of `data` depends on what you requested. Do not assume every fie
 | `sourceURL` | `string` | Final URL after redirects |
 | `language` | `string / null` | `<html lang>` value |
 | `statusCode` | `number` | Target HTTP status code |
-| `renderedWith` | `string / null` | One of `"http"`, `"impersonated-http"`, `"lightpanda"`, `"chrome"`, `"chrome_proxy"`, `"playwright"`, `"pdf"`, `"http_only_fallback"` |
+| `renderedWith` | `string / null` | One of `"http"`, `"impersonated-http"`, `"lightpanda"`, `"chrome"`, `"chrome_proxy"`, `"on_demand_cdp"`, `"playwright"`, `"pdf"`, `"http_only_fallback"` |
 | `elapsedMs` | `number` | Total processing time in ms |
 
 ### `renderAttempts` array
@@ -269,7 +269,7 @@ One entry per renderer attempt, in the order they happened. Use it to see which 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `tier` | `string` | `http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak`, ... |
+| `tier` | `string` | `http`, `impersonated-http`, `lightpanda`, `chrome`, `chrome_proxy`, `cloak`, `on_demand_cdp`, ... |
 | `result` | `string` | `accepted`, `rejected` (a body came back but failed the quality gate), `error` (no usable response), `skipped` (not tried: breaker open, budget spent, host promoted past it), `cancelled` (lost a concurrent race), `probe` (an HTTP pre-fetch used for sizing, not a candidate) |
 | `reason` | `string / null` | Short camelCase reason, e.g. `thinContent`, `placeholderContent`, `cloudflareChallenge`, `timeout`, `rendererError`, `breakerOpen`, `hedgeLost` |
 | `code` | `string / null` | Browser navigation error code when there was one, e.g. `ERR_CONNECTION_RESET` |
@@ -314,7 +314,7 @@ If you are debugging extraction quality, request both `markdown` and `json` for 
 
 ## Requirements and Limits
 
-- `screenshot` — needs a browser tier that can capture: Chrome (`chrome`, `chrome_proxy`) or Playwright. LightPanda and Camoufox cannot capture, so an instance configured with only those refuses a screenshot request instead of returning an empty one. Sending `renderJs: false` together with `screenshot` is a 400 (a screenshot requires JS rendering). Check `screenshot.supported` on `GET /v1/capabilities` before requesting it.
+- `screenshot` — needs a browser tier that can capture: Chrome (`chrome`, `chrome_proxy`, `on_demand_cdp`) or Playwright. LightPanda and Camoufox cannot capture, so an instance configured with only those refuses a screenshot request instead of returning an empty one. Sending `renderJs: false` together with `screenshot` is a 400 (a screenshot requires JS rendering). Check `screenshot.supported` on `GET /v1/capabilities` before requesting it.
 - `json` and `summary` — need an LLM: either a server-side key or a per-request `llmApiKey`. `GET /v1/capabilities` lists them under `formats.llmRequired`.
 - `network`: needs a Chrome tier, like `screenshot`, and `networkUrls`. Listed in `formats.supported` on `GET /v1/capabilities` when available. `/v1/scrape` only.
 - `actions`: browser steps (`wait`, `click`, `write`, `press`, `scroll`) need a Chrome tier, like `screenshot`. See [Browser actions](/docs/scraping#browser-actions).

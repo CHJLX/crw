@@ -255,8 +255,8 @@ pub fn tool_definitions(proxy_mode: bool, default_max_length: usize) -> Value {
                     },
                     "renderer": {
                         "type": "string",
-                        "enum": ["auto", "lightpanda", "chrome", "playwright", "camoufox", "impersonated-http"],
-                        "description": "Pin renderer; browser tiers imply renderJs:true (default auto). 'camoufox' needs the opt-in tier configured. 'impersonated-http' is JS-less Chrome-TLS impersonation, never renderJs."
+                        "enum": ["auto", "lightpanda", "chrome", "playwright", "camoufox", "impersonated-http", "on_demand_cdp"],
+                        "description": "Pin renderer; browser tiers imply renderJs:true (default auto). 'camoufox' needs the opt-in tier configured. 'impersonated-http' is JS-less, never renderJs."
                     },
                     "actions": {
                         "type": "array",
@@ -309,8 +309,8 @@ pub fn tool_definitions(proxy_mode: bool, default_max_length: usize) -> Value {
                     },
                     "renderer": {
                         "type": "string",
-                        "enum": ["auto", "lightpanda", "chrome", "playwright", "camoufox", "impersonated-http"],
-                        "description": "Pin renderer; browser tiers imply renderJs:true (default auto). 'camoufox' needs the opt-in tier configured. 'impersonated-http' is JS-less Chrome-TLS impersonation, never renderJs."
+                        "enum": ["auto", "lightpanda", "chrome", "playwright", "camoufox", "impersonated-http", "on_demand_cdp"],
+                        "description": "Pin renderer; browser tiers imply renderJs:true (default auto). 'camoufox' needs the opt-in tier configured. 'impersonated-http' is JS-less, never renderJs."
                     }
                 },
                 "required": ["url"]
@@ -1524,6 +1524,7 @@ mod tests {
                 json!("playwright"),
                 json!("camoufox"),
                 json!("impersonated-http"),
+                json!("on_demand_cdp"),
             ]
         );
     }
@@ -1547,13 +1548,14 @@ mod tests {
         let enum_vals = props["renderer"]["enum"]
             .as_array()
             .expect("renderer.enum must be an array");
-        assert_eq!(enum_vals.len(), 6);
+        assert_eq!(enum_vals.len(), 7);
         assert!(enum_vals.iter().any(|v| v == "chrome"));
         assert!(enum_vals.iter().any(|v| v == "lightpanda"));
         assert!(enum_vals.iter().any(|v| v == "auto"));
         assert!(enum_vals.iter().any(|v| v == "playwright"));
         assert!(enum_vals.iter().any(|v| v == "camoufox"));
         assert!(enum_vals.iter().any(|v| v == "impersonated-http"));
+        assert!(enum_vals.iter().any(|v| v == "on_demand_cdp"));
     }
 
     #[test]

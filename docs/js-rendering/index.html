@@ -361,6 +361,10 @@ pool_size = 4</code></pre>
 <td>Opt-in stealth tier (REST). Requires <code>--features camoufox</code> + a configured <code>[renderer.camoufox]</code> endpoint</td>
 </tr>
 <tr>
+<td><code>on_demand_cdp</code></td>
+<td>Opt-in on-demand external browser tier: crw launches a Windows-host browser through WSL <code>cmd.exe</code> when a render needs it. Joins the Auto ladder after <code>chrome</code> and before <code>chrome_proxy</code></td>
+</tr>
+<tr>
 <td><code>none</code></td>
 <td>HTTP only, never render JS</td>
 </tr>
@@ -444,6 +448,10 @@ CRW_RENDERER__FORCE_JS=true</code></pre>
 <tr>
 <td><code>impersonated-http</code></td>
 <td>Hard-pin to the Chrome-impersonating HTTP tier (real Chrome TLS/JA3/HTTP2 fingerprint via wreq, no JS engine), no fallback. Requires a build with <code>--features impersonated</code> (<code>GET /v1/capabilities</code> lists it when present); a wall-shaped result surfaces as an error rather than a billed success, while ordinary non-wall answers (a 404, a PDF, a thin page) come back as results. See <a href="/docs/tls-fingerprint-walls">TLS-fingerprint walls</a> for which site classes this helps with and how to tell a fingerprint wall from a JS gate or an IP-rate block</td>
+</tr>
+<tr>
+<td><code>on_demand_cdp</code></td>
+<td>Hard-pin to the on-demand external browser tier (crw launches a Windows-host browser through WSL <code>cmd.exe</code> only when a render needs it; joins the Auto ladder after <code>chrome</code> and before <code>chrome_proxy</code>) — no fallback</td>
 </tr>
 </tbody></table>
 <h3 id="pinned-implies-js">Pinned implies JS</h3>

@@ -394,7 +394,7 @@ fn screenshot_check(
     } else {
         CheckResult::warn(
             "renderer.screenshot",
-            "screenshot capture unavailable (needs a chrome / chrome_proxy / playwright renderer)",
+            "screenshot capture unavailable (needs a chrome / chrome_proxy / on_demand_cdp renderer)",
             "configure a screenshot-capable renderer, e.g. via `crw setup --local`",
         )
     }

@@ -123,7 +123,7 @@ Bring-your-own-key is always accepted and cannot be turned off. So on a BYOK-onl
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `supported` | `boolean` | A capture-capable renderer is compiled in **and** configured. Capture runs over CDP `Page.captureScreenshot`, so it needs `chrome`, `chrome_proxy` or `playwright`. LightPanda and Camoufox cannot capture: an instance holding only those reports `false`, and the scrape path fails closed on a screenshot request rather than returning an empty image. |
+| `supported` | `boolean` | A capture-capable renderer is compiled in **and** configured. Capture runs over CDP `Page.captureScreenshot`, so it needs `chrome`, `chrome_proxy`, `on_demand_cdp` or `playwright`. LightPanda and Camoufox cannot capture: an instance holding only those reports `false`, and the scrape path fails closed on a screenshot request rather than returning an empty image. |
 | `fullPage` | `boolean` | Full-page capture (`screenshot@fullPage` on v2, `screenshotFullPage` on v1). Same gate as `supported`. |
 
 ### `renderers`

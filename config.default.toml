@@ -25,7 +25,7 @@ rate_limit_rps = 10              # Max requests/second (global). 0 = unlimited.
 #   is small. Set to false to enforce a strict SLO regardless of tier sizing.
 
 [renderer]
-mode = "auto"                     # auto | lightpanda | playwright | chrome | camoufox | none
+mode = "auto"                     # auto | lightpanda | playwright | chrome | on_demand_cdp | camoufox | none
 page_timeout_ms = 30000
 pool_size = 4
 # camoufox_timeout_ms = 60000     # camoufox per-request REST budget override
@@ -85,6 +85,18 @@ ws_url = "ws://127.0.0.1:9222/"
 # The two camoufox budgets (camoufox_timeout_ms, camoufox_challenge_wait_ms)
 # are top-level [renderer] keys, shown in that section above. Placed under
 # [renderer.camoufox] they are silently ignored.
+
+# Opt-in on-demand external browser tier (CDP via a Windows-host browser).
+# Requires WSL interop: crw launches the browser through cmd.exe only when a
+# render needs it, creates one crw-owned prompt/keepalive tab, opens each
+# render in its own background tab in the existing window, and never
+# force-closes the browser or any user-created tab.
+# [renderer.on_demand_cdp]
+# ws_url = "ws://127.0.0.1:9222"
+# [renderer.on_demand_cdp.launcher]
+# enabled = true
+# browser_path = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+# profile_dir = 'D:\Disk_E\Edge'
 
 [crawler]
 max_concurrency = 10

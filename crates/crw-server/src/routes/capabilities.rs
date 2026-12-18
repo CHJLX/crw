@@ -185,10 +185,11 @@ pub struct SearchCapabilities {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenshotCapabilities {
-    /// A screenshot-capable renderer (chrome / chrome_proxy / playwright) is
-    /// compiled in AND configured. LightPanda and Camoufox cannot capture, so
-    /// an instance that only has those reports `false` — and the scrape path
-    /// fails closed on a screenshot request rather than returning an empty one.
+    /// A screenshot-capable renderer (chrome / chrome_proxy / playwright /
+    /// on_demand_cdp) is compiled in AND configured. LightPanda and Camoufox
+    /// cannot capture, so an instance that only has those reports `false` —
+    /// and the scrape path fails closed on a screenshot request rather than
+    /// returning an empty one.
     pub supported: bool,
     /// Full-page capture (`screenshot@fullPage` / `screenshotFullPage`). Same
     /// gate as `supported`: the CDP capture path serves both.
