@@ -20,7 +20,7 @@ request_timeout_secs = 120
 rate_limit_rps = 10              # Max requests/second (global). 0 = unlimited.
 
 [renderer]
-mode = "auto"               # auto | lightpanda | playwright | chrome | on_demand_browser | camoufox | none
+mode = "auto"               # auto | lightpanda | playwright | chrome | on_demand_cdp | camoufox | none
 page_timeout_ms = 30000
 pool_size = 4
 # render_js_default = true  # alias: force_js = true
@@ -35,13 +35,21 @@ ws_url = "ws://127.0.0.1:9222/"
 # [renderer.chrome]
 # ws_url = "ws://chrome:9222"
 
-# On-demand external browser tier (opt-in). Same CDP renderer as chrome, but
-# crw launches the browser only when a render needs it and closes it after the
-# last render goes idle. Joins the Auto ladder when configured (after chrome,
-# before chrome_proxy); pin it alone with mode = "on_demand_browser".
-# [renderer.on_demand_browser]
+# On-demand external CDP browser tier (opt-in). Same CDP renderer as chrome,
+# but crw launches a Windows-host browser through WSL `cmd.exe` only when a
+# render needs it. Each active period gets one crw-owned prompt/keepalive tab
+# showing a configurable notice page; every render opens its own background tab
+# in the existing window (never a new window) and closes it when done, so an
+# attached user browser keeps its active tab/focus. After the last render goes
+# idle, crw closes only the prompt tab it created. The browser is never
+# force-closed: if user-created tabs remain it stays open, otherwise it exits
+# naturally when its last tab closes. A browser that was already running gets a
+# background prompt tab and its existing tabs are never touched. Joins the Auto
+# ladder when configured (after chrome, before chrome_proxy); pin it alone with
+# mode = "on_demand_cdp".
+# [renderer.on_demand_cdp]
 # ws_url = "ws://127.0.0.1:9222"
-# [renderer.on_demand_browser.launcher]
+# [renderer.on_demand_cdp.launcher]
 # enabled = true
 # browser_path = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 # profile_dir = 'D:\Disk_E\Edge'
@@ -50,7 +58,8 @@ ws_url = "ws://127.0.0.1:9222/"
 # startup_timeout_ms = 15000
 # auto_close = true
 # idle_close_ms = 30000
-# close_external = false            # false = only close browsers crw launched
+# prompt_url = ""              # optional explicit prompt-tab URL (https/file/data/...)
+# prompt_file = "config/on_demand_cdp_prompt.html"  # local notice page when prompt_url is empty
 
 # Residential proxy tier (opt-in 4th renderer). When base credentials are set
 # AND a chrome_proxy ws_url is configured, the engine adds a chrome_proxy tier

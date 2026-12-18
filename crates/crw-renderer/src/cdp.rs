@@ -232,12 +232,24 @@ const SCREENSHOT_VIEWPORT_HEIGHT: u32 = 800;
 /// (156+) rejects a window size without `newWindow` (-32602 "Target position
 /// can only be set for new windows"); headless-shell lays it out the same
 /// either way, so the flag always rides along with the size.
-fn create_target_params(tall_window: bool, browser_context_id: Option<&str>) -> serde_json::Value {
+fn create_target_params(
+    tall_window: bool,
+    browser_context_id: Option<&str>,
+    tab_targets: bool,
+) -> serde_json::Value {
     let mut params = serde_json::json!({ "url": "about:blank" });
-    if tall_window {
+    // Desktop Chrome rejects window size without `newWindow`, so the tall
+    // window is all-or-nothing. Tab mode omits the size entirely (creating a
+    // tab in the existing window) and emulates the layout dimensions on the
+    // session instead. It also creates the tab in the background so an
+    // attached user browser keeps its active tab/focus while crw renders.
+    if tall_window && !tab_targets {
         params["width"] = CHROME_WINDOW_WIDTH.into();
         params["height"] = CHROME_WINDOW_HEIGHT.into();
         params["newWindow"] = true.into();
+    }
+    if tab_targets {
+        params["background"] = true.into();
     }
     if let Some(ctx) = browser_context_id {
         params["browserContextId"] = ctx.into();
@@ -601,9 +613,13 @@ pub struct CdpRenderer {
     /// `/devtools/browser/<uuid>` path, and a stale cached value would dial
     /// a dead URL forever until process restart. See `invalidate_resolved_ws_url`.
     resolved_ws_url: Arc<StdMutex<Option<String>>>,
-    /// Lazy launch/idle-close lifecycle for the `on_demand_browser` tier.
+    /// Lazy launch/idle-close lifecycle for the `on_demand_cdp` tier.
     /// `None` for every other CDP tier.
     on_demand: Option<Arc<crate::on_demand::OnDemandLauncher>>,
+    /// Create render targets as tabs in the existing window instead of
+    /// `newWindow: true`, and emulate the tall layout viewport on the session.
+    /// Only the `on_demand_cdp` tier sets this.
+    tab_targets: bool,
     page_timeout: Duration,
     /// Hard ceiling on the post-navigate wait+snapshot+stability+challenge
     /// phase. Wraps the work in a budget race; on hit the renderer snapshots
@@ -676,6 +692,7 @@ impl CdpRenderer {
             configured_ws_url: ws_url.to_string(),
             resolved_ws_url: Arc::new(StdMutex::new(None)),
             on_demand: None,
+            tab_targets: false,
             page_timeout,
             nav_budget: page_timeout,
             intercept_enabled: false,
@@ -874,11 +891,11 @@ impl CdpRenderer {
     }
 
     /// Attach the lazy launch / idle close lifecycle for the
-    /// `on_demand_browser` tier. Shares the renderer's resolved-URL cache so an
+    /// `on_demand_cdp` tier. Shares the renderer's resolved-URL cache so an
     /// idle close also invalidates the cached browser WS URL.
     pub fn with_on_demand_launcher(
         mut self,
-        cfg: &crw_core::config::OnDemandBrowserLauncher,
+        cfg: &crw_core::config::OnDemandCdpLauncher,
         ws_url: &str,
     ) -> CrwResult<Self> {
         let launcher = crate::on_demand::OnDemandLauncher::from_config(
@@ -888,6 +905,15 @@ impl CdpRenderer {
         )?;
         self.on_demand = Some(launcher);
         Ok(self)
+    }
+
+    /// Create render targets as tabs in the existing window (no `newWindow`,
+    /// no explicit window size) and emulate the tall 1280x2400 layout viewport
+    /// per session. Used by the `on_demand_cdp` tier so concurrent renders
+    /// open tabs in one window instead of spawning a window each.
+    pub fn with_tab_targets(mut self) -> Self {
+        self.tab_targets = true;
+        self
     }
 
     /// Override the post-navigate budget. Default equals `page_timeout_ms`.
@@ -3724,7 +3750,7 @@ impl CdpRenderer {
         // Tall desktop window (see CHROME_WINDOW_HEIGHT). Chrome family only:
         // lightpanda has no layout.
         let tall_window = self.name != "lightpanda";
-        let create_params = create_target_params(tall_window, browser_context_id);
+        let create_params = create_target_params(tall_window, browser_context_id, self.tab_targets);
         let create_result = conn
             .send_recv(
                 "Target.createTarget",
@@ -3904,26 +3930,40 @@ impl CdpRenderer {
         // The tall window from createTarget keeps headless-shell's 800x600
         // screen, and a window larger than its screen is a bot signal. Report
         // a portrait monitor that holds the window instead; width/height 0 leave
-        // the window's own metrics untouched. Best-effort like the overrides
-        // above.
-        if tall_window
-            && let Err(e) = conn
+        // the window's own metrics untouched. Tab targets instead live in an
+        // arbitrary existing window, so emulate the tall layout viewport on the
+        // session. Best-effort like the overrides above.
+        if tall_window {
+            let metrics = if self.tab_targets {
+                serde_json::json!({
+                    "width": CHROME_WINDOW_WIDTH,
+                    "height": CHROME_WINDOW_HEIGHT,
+                    "deviceScaleFactor": 1,
+                    "mobile": false,
+                    "screenWidth": CHROME_SCREEN_WIDTH,
+                    "screenHeight": CHROME_SCREEN_HEIGHT,
+                })
+            } else {
+                serde_json::json!({
+                    "width": 0,
+                    "height": 0,
+                    "deviceScaleFactor": 0,
+                    "mobile": false,
+                    "screenWidth": CHROME_SCREEN_WIDTH,
+                    "screenHeight": CHROME_SCREEN_HEIGHT,
+                })
+            };
+            if let Err(e) = conn
                 .send_recv(
                     "Emulation.setDeviceMetricsOverride",
-                    serde_json::json!({
-                        "width": 0,
-                        "height": 0,
-                        "deviceScaleFactor": 0,
-                        "mobile": false,
-                        "screenWidth": CHROME_SCREEN_WIDTH,
-                        "screenHeight": CHROME_SCREEN_HEIGHT,
-                    }),
+                    metrics,
                     Some(&session_id),
                     self.page_timeout,
                 )
                 .await
-        {
-            tracing::debug!(renderer = %self.name, "screen override refused: {e}");
+            {
+                tracing::debug!(renderer = %self.name, "screen override refused: {e}");
+            }
         }
 
         // Forward the caller's custom request headers. These were dropped on the
@@ -5250,14 +5290,32 @@ mod tests {
 
     #[test]
     fn create_target_params_sizes_only_as_a_new_window() {
-        let p = super::create_target_params(true, Some("ctx1"));
+        let p = super::create_target_params(true, Some("ctx1"), false);
         assert_eq!(p["width"], 1280);
         assert_eq!(p["height"], 2400);
         assert_eq!(p["newWindow"], true);
         assert_eq!(p["browserContextId"], "ctx1");
 
-        let lp = super::create_target_params(false, None);
+        let lp = super::create_target_params(false, None, false);
         assert_eq!(lp, serde_json::json!({ "url": "about:blank" }));
+    }
+
+    #[test]
+    fn create_target_params_tab_mode_omits_window_fields_and_runs_in_background() {
+        let p = super::create_target_params(true, None, true);
+        assert_eq!(
+            p,
+            serde_json::json!({ "url": "about:blank", "background": true })
+        );
+        let ctx = super::create_target_params(true, Some("ctx1"), true);
+        assert_eq!(
+            ctx,
+            serde_json::json!({
+                "url": "about:blank",
+                "browserContextId": "ctx1",
+                "background": true
+            })
+        );
     }
 
     #[test]

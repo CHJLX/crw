@@ -550,7 +550,7 @@ impl BreakerRegistry {
             // On-demand external browser tier. Unconditional like the rest;
             // only constructed for a render when the operator opted in.
             (
-                RendererKind::OnDemandBrowser,
+                RendererKind::OnDemandCdp,
                 Arc::new(CircuitBreaker::new(config)),
             ),
         ]);
@@ -588,7 +588,7 @@ impl BreakerRegistry {
         // has no breaker, which is a design violation worth failing loudly on.
         unreachable!(
             "no global breaker for {renderer:?}: this registry covers the ladder tiers \
-             (Http | Lightpanda | Chrome | ChromeProxy | Camoufox | Cloak | OnDemandBrowser) only"
+             (Http | Lightpanda | Chrome | ChromeProxy | Camoufox | Cloak | OnDemandCdp) only"
         )
     }
 
@@ -2716,7 +2716,7 @@ mod tests {
     async fn registry_snapshot_includes_global_entries_for_every_kind() {
         let reg = BreakerRegistry::with_defaults();
         let snap = reg.snapshot();
-        assert_eq!(snap.global.len(), 6);
+        assert_eq!(snap.global.len(), 7);
     }
 
     #[tokio::test]

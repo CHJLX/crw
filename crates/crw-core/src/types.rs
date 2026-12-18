@@ -145,8 +145,8 @@ pub enum RequestedRenderer {
     /// On-demand external browser tier: an ordinary CDP browser that crw
     /// launches lazily and closes when idle. Renamed explicitly because
     /// `rename_all = "lowercase"` would yield `"ondemandbrowser"`.
-    #[serde(rename = "on_demand_browser")]
-    OnDemandBrowser,
+    #[serde(rename = "on_demand_cdp")]
+    OnDemandCdp,
     // NOTE: there is deliberately NO `Cloak` variant here. The cloak tier is an
     // internal CF-challenge recovery arm (RendererKind::Cloak), fired
     // automatically — never a user-pinnable per-request `renderer`.
@@ -164,7 +164,7 @@ impl RequestedRenderer {
             RequestedRenderer::Playwright => Some("playwright"),
             RequestedRenderer::Camoufox => Some("camoufox"),
             RequestedRenderer::ImpersonatedHttp => Some("impersonated-http"),
-            RequestedRenderer::OnDemandBrowser => Some("on_demand_browser"),
+            RequestedRenderer::OnDemandCdp => Some("on_demand_cdp"),
         }
     }
 
@@ -5227,8 +5227,8 @@ pub enum RendererKind {
     /// On-demand external browser tier (CDP, lazily launched). Renamed
     /// explicitly because `rename_all = "lowercase"` would yield
     /// `"ondemandbrowser"`.
-    #[serde(rename = "on_demand_browser")]
-    OnDemandBrowser,
+    #[serde(rename = "on_demand_cdp")]
+    OnDemandCdp,
 }
 
 impl RendererKind {
@@ -5241,7 +5241,7 @@ impl RendererKind {
             RendererKind::Camoufox => "camoufox",
             RendererKind::Cloak => "cloak",
             RendererKind::ImpersonatedHttp => "impersonated-http",
-            RendererKind::OnDemandBrowser => "on_demand_browser",
+            RendererKind::OnDemandCdp => "on_demand_cdp",
         }
     }
 }

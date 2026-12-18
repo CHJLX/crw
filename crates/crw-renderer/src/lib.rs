@@ -257,20 +257,20 @@ fn maybe_with_pool(
     }
 }
 
-/// Build the `on_demand_browser` CDP tier. Shares the chrome tier's render
+/// Build the `on_demand_cdp` CDP tier. Shares the chrome tier's render
 /// knobs; the launcher wrapper is attached only when `launcher.enabled`.
 #[cfg(feature = "cdp")]
-fn build_on_demand_browser_renderer(
+fn build_on_demand_cdp_renderer(
     config: &RendererConfig,
-    endpoint: &crw_core::config::OnDemandBrowserEndpoint,
+    endpoint: &crw_core::config::OnDemandCdpEndpoint,
     effective_ua: &str,
 ) -> CrwResult<cdp::CdpRenderer> {
     let blocklist =
         blocklist::Blocklist::defaults().with_stylesheets(config.chrome_intercept_stylesheets);
     let mut renderer = cdp::CdpRenderer::new(
-        "on_demand_browser",
+        "on_demand_cdp",
         &endpoint.ws_url,
-        config.on_demand_browser_timeout(),
+        config.on_demand_cdp_timeout(),
         config.pool_size,
     )
     .with_user_agent(effective_ua)
@@ -290,7 +290,8 @@ fn build_on_demand_browser_renderer(
         config.chrome_intercept_resources,
         blocklist,
         config.chrome_host_intercept_disable.clone(),
-    );
+    )
+    .with_tab_targets();
     if endpoint.launcher.enabled {
         renderer = renderer.with_on_demand_launcher(&endpoint.launcher, &endpoint.ws_url)?;
     }
@@ -298,7 +299,7 @@ fn build_on_demand_browser_renderer(
         ws_url = %endpoint.ws_url,
         launcher_enabled = endpoint.launcher.enabled,
         headless = endpoint.launcher.headless,
-        "on_demand_browser tier enabled"
+        "on_demand_cdp tier enabled"
     );
     Ok(renderer)
 }
@@ -322,7 +323,7 @@ fn build_on_demand_browser_renderer(
 pub fn renderer_can_screenshot(name: &str) -> bool {
     matches!(
         name,
-        "chrome" | "chrome_proxy" | "playwright" | "on_demand_browser"
+        "chrome" | "chrome_proxy" | "playwright" | "on_demand_cdp"
     )
 }
 
@@ -396,7 +397,7 @@ fn renderer_kind_for(name: &str) -> Option<RendererKind> {
         "camoufox" => Some(RendererKind::Camoufox),
         "cloak" => Some(RendererKind::Cloak),
         "impersonated-http" => Some(RendererKind::ImpersonatedHttp),
-        "on_demand_browser" => Some(RendererKind::OnDemandBrowser),
+        "on_demand_cdp" => Some(RendererKind::OnDemandCdp),
         _ => None,
     }
 }
@@ -445,8 +446,8 @@ fn tier_timeouts_from(
         std::time::Duration::from_millis(config.chrome_proxy_timeout()),
     );
     m.insert(
-        RendererKind::OnDemandBrowser,
-        std::time::Duration::from_millis(config.on_demand_browser_timeout()),
+        RendererKind::OnDemandCdp,
+        std::time::Duration::from_millis(config.on_demand_cdp_timeout()),
     );
     // Unconditional: `camoufox_timeout()` exists regardless of feature. The map
     // entry is consulted only when a camoufox renderer is actually in the pool,
@@ -1793,9 +1794,9 @@ impl FallbackRenderer {
                 // On-demand external browser tier joins Auto only when
                 // configured, after chrome and before the proxied tier.
                 if matches!(config.mode, RendererMode::Auto)
-                    && let Some(ob) = &config.on_demand_browser
+                    && let Some(ob) = &config.on_demand_cdp
                 {
-                    let renderer = build_on_demand_browser_renderer(config, ob, &effective_ua)?;
+                    let renderer = build_on_demand_cdp_renderer(config, ob, &effective_ua)?;
                     js_renderers.push(Arc::new(renderer));
                 }
                 // Residential-proxy Chrome tier: opt-in 4th renderer. Pushed
@@ -1868,15 +1869,15 @@ impl FallbackRenderer {
                     js_renderers.push(Arc::new(renderer));
                 }
             }
-            // Pinned `mode = "on_demand_browser"`: only this tier is built.
-            if matches!(config.mode, RendererMode::OnDemandBrowser) {
-                if let Some(ob) = &config.on_demand_browser {
-                    let renderer = build_on_demand_browser_renderer(config, ob, &effective_ua)?;
+            // Pinned `mode = "on_demand_cdp"`: only this tier is built.
+            if matches!(config.mode, RendererMode::OnDemandCdp) {
+                if let Some(ob) = &config.on_demand_cdp {
+                    let renderer = build_on_demand_cdp_renderer(config, ob, &effective_ua)?;
                     js_renderers.push(Arc::new(renderer));
                 } else {
                     return Err(CrwError::ConfigError(
-                        "renderer.mode = \"on_demand_browser\" but \
-                         [renderer.on_demand_browser] ws_url is not configured"
+                        "renderer.mode = \"on_demand_cdp\" but \
+                         [renderer.on_demand_cdp] ws_url is not configured"
                             .into(),
                     ));
                 }
@@ -13612,17 +13613,19 @@ mod tests {
             http_timeout_ms: Some(1_111),
             lightpanda_timeout_ms: Some(2_222),
             chrome_timeout_ms: Some(3_333),
+            on_demand_cdp_timeout_ms: Some(7_777),
             chrome_proxy_timeout_ms: Some(4_444),
             camoufox_timeout_ms: Some(5_555),
             cloak_timeout_ms: Some(6_666),
             ..Default::default()
         };
         let m = tier_timeouts_from(&cfg);
-        assert_eq!(m.len(), 6, "one entry per JS-ladder renderer tier");
+        assert_eq!(m.len(), 7, "one entry per JS-ladder renderer tier");
         assert_eq!(m[&RendererKind::Http], Duration::from_millis(1_111));
         assert_eq!(m[&RendererKind::Lightpanda], Duration::from_millis(2_222));
         assert_eq!(m[&RendererKind::Chrome], Duration::from_millis(3_333));
         assert_eq!(m[&RendererKind::ChromeProxy], Duration::from_millis(4_444));
+        assert_eq!(m[&RendererKind::OnDemandCdp], Duration::from_millis(7_777));
         assert_eq!(m[&RendererKind::Camoufox], Duration::from_millis(5_555));
         assert_eq!(m[&RendererKind::Cloak], Duration::from_millis(6_666));
     }
@@ -13650,6 +13653,10 @@ mod tests {
             Duration::from_millis(cfg.chrome_proxy_timeout())
         );
         assert_eq!(
+            m[&RendererKind::OnDemandCdp],
+            Duration::from_millis(cfg.on_demand_cdp_timeout())
+        );
+        assert_eq!(
             m[&RendererKind::Camoufox],
             Duration::from_millis(cfg.camoufox_timeout())
         );
@@ -13668,6 +13675,7 @@ mod tests {
             RendererKind::Lightpanda,
             RendererKind::Chrome,
             RendererKind::ChromeProxy,
+            RendererKind::OnDemandCdp,
             RendererKind::Camoufox,
             RendererKind::Cloak,
         ] {

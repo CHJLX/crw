@@ -28,6 +28,11 @@ jobs:
       - name: Build crw and crw-server (CDP enabled)
         run: cargo build --release -p crw-cli -p crw-server --features crw-server/cdp
 
+      - name: Stage default on-demand prompt page
+        run: |
+          mkdir -p target/release/config
+          cp config/on_demand_cdp_prompt.html target/release/config/on_demand_cdp_prompt.html
+
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
@@ -35,4 +40,5 @@ jobs:
           path: |
             target/release/crw
             target/release/crw-server
+            target/release/config/on_demand_cdp_prompt.html
           if-no-files-found: error
