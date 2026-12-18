@@ -237,12 +237,19 @@ fn create_target_params(
     browser_context_id: Option<&str>,
     tab_targets: bool,
 ) -> serde_json::Value {
-    let mut params = serde_json::json!({ "url": "about:blank" });
-    // Desktop Chrome rejects window size without `newWindow`, so the tall
-    // window is all-or-nothing. Tab mode omits the size entirely (creating a
-    // tab in the existing window) and emulates the layout dimensions on the
-    // session instead. It also creates the tab in the background so an
+    // Tall desktop window (see CHROME_WINDOW_HEIGHT): Chrome family only
+    // (lightpanda has no layout). Desktop Chrome (156+) rejects window size
+    // without `newWindow`, so the tall window is all-or-nothing.
+    //
+    // Tab mode creates the target as a tab in the EXISTING window instead of
+    // a new one: omit width/height/newWindow entirely (with no `newWindow`
+    // flag Chromium ignores size params and just adds a tab, but the size
+    // fields are omitted for clarity), and create it in the background so an
     // attached user browser keeps its active tab/focus while crw renders.
+    // The tall layout viewport is emulated on the session afterwards (see
+    // the `Emulation.setDeviceMetricsOverride` call in `fetch_inner`), which
+    // drives the SPA/capture layout without touching the real window.
+    let mut params = serde_json::json!({ "url": "about:blank" });
     if tall_window && !tab_targets {
         params["width"] = CHROME_WINDOW_WIDTH.into();
         params["height"] = CHROME_WINDOW_HEIGHT.into();
@@ -3931,8 +3938,11 @@ impl CdpRenderer {
         // screen, and a window larger than its screen is a bot signal. Report
         // a portrait monitor that holds the window instead; width/height 0 leave
         // the window's own metrics untouched. Tab targets instead live in an
-        // arbitrary existing window, so emulate the tall layout viewport on the
-        // session. Best-effort like the overrides above.
+        // arbitrary existing window (a `Target.createTarget` without a
+        // `newWindow` flag is ignored by Chromium's tab-strip resize
+        // validation, so the tab is created fine even when size fields are
+        // present), so emulate the tall layout viewport on the session.
+        // Best-effort like the overrides above.
         if tall_window {
             let metrics = if self.tab_targets {
                 serde_json::json!({
@@ -5303,19 +5313,16 @@ mod tests {
     #[test]
     fn create_target_params_tab_mode_omits_window_fields_and_runs_in_background() {
         let p = super::create_target_params(true, None, true);
-        assert_eq!(
-            p,
-            serde_json::json!({ "url": "about:blank", "background": true })
-        );
+        assert_eq!(p["background"], true);
+        assert_eq!(p["url"], "about:blank");
+        assert!(p.get("newWindow").is_none());
+        assert!(p.get("width").is_none());
+        assert!(p.get("height").is_none());
         let ctx = super::create_target_params(true, Some("ctx1"), true);
-        assert_eq!(
-            ctx,
-            serde_json::json!({
-                "url": "about:blank",
-                "browserContextId": "ctx1",
-                "background": true
-            })
-        );
+        assert_eq!(ctx["url"], "about:blank");
+        assert_eq!(ctx["browserContextId"], "ctx1");
+        assert_eq!(ctx["background"], true);
+        assert!(ctx.get("newWindow").is_none());
     }
 
     #[test]
