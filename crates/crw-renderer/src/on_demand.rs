@@ -4,9 +4,8 @@
 //! lifecycle manager:
 //!
 //! * before a render, probe `GET /json/version`; if no browser answers, launch
-//!   the configured browser executable and wait for the endpoint to come up.
-//!   A POSIX `browser_path` (e.g. `/usr/bin/chromium`) is spawned directly;
-//!   a Windows path (`C:\...`) is launched through WSL interop `cmd.exe`;
+//!   the configured Windows browser executable through WSL interop `cmd.exe`
+//!   and wait for the endpoint to come up;
 //! * count in-flight renders on this tier; when the last one finishes, wait
 //!   `idle_close_ms` and then ask the browser to exit via CDP `Browser.close`.
 //!
@@ -52,9 +51,7 @@ struct LauncherCfg {
     auto_close: bool,
     idle_close: Duration,
     close_external: bool,
-    /// True for a Windows executable path launched via `cmd.exe` from WSL;
-    /// false for a Linux executable spawned directly.
-    windows_launch: bool,
+    /// Windows `cmd.exe` used to launch the browser from WSL.
     cmd_path: String,
     port: u16,
 }
@@ -134,15 +131,11 @@ impl OnDemandLauncher {
             host.to_string()
         };
         let version_url = format!("{scheme}://{host}:{port}/json/version");
-        let windows_launch = is_windows_browser_path(&cfg.browser_path);
-        let cmd_path = if windows_launch {
-            cfg.cmd_path
-                .clone()
-                .filter(|p| !p.trim().is_empty())
-                .unwrap_or_else(detect_cmd_path)
-        } else {
-            String::new()
-        };
+        let cmd_path = cfg
+            .cmd_path
+            .clone()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(detect_cmd_path);
         let client = reqwest::Client::builder()
             .timeout(PROBE_TIMEOUT)
             .no_proxy()
@@ -158,7 +151,6 @@ impl OnDemandLauncher {
                 auto_close: cfg.auto_close,
                 idle_close: Duration::from_millis(cfg.idle_close_ms),
                 close_external: cfg.close_external,
-                windows_launch,
                 cmd_path,
                 port,
             },
@@ -283,77 +275,43 @@ impl OnDemandLauncher {
             self.cfg.headless,
             &self.cfg.extra_args,
         )?;
-        if self.cfg.windows_launch {
-            let cmd_path = self.cfg.cmd_path.clone();
-            let browser_path = self.cfg.browser_path.clone();
-            let status = tokio::time::timeout(
-                Duration::from_secs(5),
-                tokio::task::spawn_blocking(move || {
-                    let mut cmd = std::process::Command::new(&cmd_path);
-                    if Path::new("/mnt/c/Windows").is_dir() {
-                        cmd.current_dir("/mnt/c/Windows");
-                    }
-                    // `start "" <browser> ...`: the empty quoted argument is the
-                    // window title, so cmd treats the next argument as the
-                    // program. Args are separate argv entries so interop quotes
-                    // paths with spaces for Windows correctly.
-                    cmd.arg("/c").arg("start").arg("").arg(&browser_path);
-                    cmd.args(&args)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .status()
-                }),
-            )
-            .await
-            .map_err(|_| {
-                CrwError::RendererError("on_demand_browser launch command timed out".into())
-            })?
-            .map_err(|e| {
-                CrwError::RendererError(format!("on_demand_browser launch join error: {e}"))
-            })?
-            .map_err(|e| {
-                CrwError::RendererError(format!(
-                    "failed to run {} to launch on_demand_browser: {e}",
-                    self.cfg.cmd_path
-                ))
-            })?;
-            if !status.success() {
-                return Err(CrwError::RendererError(format!(
-                    "on_demand_browser launch command exited with {status}"
-                )));
-            }
-            return Ok(());
-        }
-        // Native Linux launch: spawn directly and detach (drop Child). A new
-        // process group keeps the browser alive if the launching shell exits.
-        let mut cmd = std::process::Command::new(&self.cfg.browser_path);
-        cmd.args(&args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        let mut child = cmd.spawn().map_err(|e| {
+        let cmd_path = self.cfg.cmd_path.clone();
+        let browser_path = self.cfg.browser_path.clone();
+        let status = tokio::time::timeout(
+            Duration::from_secs(5),
+            tokio::task::spawn_blocking(move || {
+                let mut cmd = std::process::Command::new(&cmd_path);
+                if Path::new("/mnt/c/Windows").is_dir() {
+                    cmd.current_dir("/mnt/c/Windows");
+                }
+                // `start "" <browser> ...`: the empty quoted argument is the
+                // window title, so cmd treats the next argument as the
+                // program. Args are separate argv entries so interop quotes
+                // paths with spaces for Windows correctly.
+                cmd.arg("/c").arg("start").arg("").arg(&browser_path);
+                cmd.args(&args)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+            }),
+        )
+        .await
+        .map_err(|_| CrwError::RendererError("on_demand_browser launch command timed out".into()))?
+        .map_err(|e| {
+            CrwError::RendererError(format!("on_demand_browser launch join error: {e}"))
+        })?
+        .map_err(|e| {
             CrwError::RendererError(format!(
-                "failed to spawn {} for on_demand_browser: {e}",
-                self.cfg.browser_path
+                "failed to run {} to launch on_demand_browser: {e}",
+                self.cfg.cmd_path
             ))
         })?;
-        let pid = child.id();
-        // Reap the child when it exits (Browser.close), otherwise a long-lived
-        // server accumulates zombie entries for every closed browser.
-        tokio::task::spawn_blocking(move || {
-            let _ = child.wait();
-        });
-        tracing::info!(
-            pid,
-            browser = %self.cfg.browser_path,
-            "on_demand_browser process spawned"
-        );
+        if !status.success() {
+            return Err(CrwError::RendererError(format!(
+                "on_demand_browser launch command exited with {status}"
+            )));
+        }
         Ok(())
     }
 
@@ -423,18 +381,6 @@ fn detect_cmd_path() -> String {
     } else {
         "cmd.exe".to_string()
     }
-}
-
-/// A Windows executable path (`C:\...`, `C:/...`, or anything containing a
-/// backslash) needs `cmd.exe` on WSL; everything else is a native Linux
-/// executable spawned directly.
-fn is_windows_browser_path(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    (bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && (bytes[2] == b'\\' || bytes[2] == b'/'))
-        || path.contains('\\')
 }
 
 fn reject_unsafe_arg(field: &str, value: &str) -> CrwResult<()> {
@@ -515,16 +461,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn windows_and_linux_paths_are_classified() {
-        assert!(is_windows_browser_path(
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-        ));
-        assert!(is_windows_browser_path("D:/Edge/msedge.exe"));
-        assert!(!is_windows_browser_path("/usr/bin/chromium"));
-        assert!(!is_windows_browser_path("chromium"));
     }
 
     #[test]
